@@ -5,6 +5,7 @@ plugins {
     idea
     id("quiet-fabric-loom") version ("1.7-SNAPSHOT")
     id("org.jetbrains.kotlin.jvm").version("2.0.0")
+    id("com.github.johnrengelman.shadow") version "8.1.1"
 }
 
 val modId = project.properties["mod_id"].toString()
@@ -33,6 +34,7 @@ repositories {
     }
     maven("https://oss.sonatype.org/content/repositories/snapshots")
     maven("https://maven.impactdev.net/repository/development/")
+    maven("https://maven.pokeskies.com/releases/")
     maven("https://repo.lucko.me")
 }
 
@@ -49,6 +51,7 @@ val modImplementationInclude by configurations.register("modImplementationInclud
 
 configurations {
     modImplementationInclude
+    implementation.get().extendsFrom(shadow.get())
 }
 
 dependencies {
@@ -87,14 +90,16 @@ dependencies {
 
     modImplementation("com.github.plan-player-analytics:Plan:5.6.2883")
 
-    implementation(include("org.mongodb:mongodb-driver-sync:4.11.0")!!)
-    implementation(include("org.mongodb:mongodb-driver-core:4.11.0")!!)
-    implementation(include("org.mongodb:bson:4.11.0")!!)
-    implementation(include("org.mariadb.jdbc:mariadb-java-client:3.1.0")!!)
-    implementation(include("com.zaxxer:HikariCP:5.1.0")!!)
-    implementation(include("org.xerial:sqlite-jdbc:3.43.2.2")!!)
-    implementation(include("com.h2database:h2:2.2.224")!!)
-    implementation(include("com.mysql:mysql-connector-j:8.2.0")!!)
+    shadow("org.mongodb:mongodb-driver-sync:4.11.0")
+    shadow("org.mongodb:mongodb-driver-core:4.11.0")
+    shadow("org.mongodb:bson:4.11.0")
+    shadow("org.mariadb.jdbc:mariadb-java-client:3.1.0")
+    shadow("com.zaxxer:HikariCP:5.1.0") {
+        exclude(group = "org.slf4j")
+    }
+    shadow("org.xerial:sqlite-jdbc:3.43.2.2")
+    shadow("com.h2database:h2:2.2.224")
+    shadow("com.mysql:mysql-connector-j:8.2.0")
 
     compileOnly(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar"))))
 }
@@ -111,13 +116,35 @@ tasks.processResources {
     }
 }
 
+tasks.shadowJar {
+    configurations = listOf(project.configurations.shadow.get())
+    archiveClassifier.set("shadow")
+
+    relocate("com.mongodb", "com.pokeskies.skieskits.libs.mongodb")
+    relocate("org.mongodb", "com.pokeskies.skieskits.libs.mongodb.org")
+    relocate("org.bson", "com.pokeskies.skieskits.libs.bson")
+    relocate("org.mariadb", "com.pokeskies.skieskits.libs.mariadb")
+    relocate("com.zaxxer.hikari", "com.pokeskies.skieskits.libs.hikari")
+    relocate("org.sqlite", "com.pokeskies.skieskits.libs.sqlite")
+    relocate("org.h2", "com.pokeskies.skieskits.libs.h2")
+    relocate("com.mysql", "com.pokeskies.skieskits.libs.mysql")
+}
+
 tasks.remapJar {
+    dependsOn(tasks.shadowJar)
+    inputFile.set(tasks.shadowJar.get().archiveFile)
     archiveFileName.set("${project.name}-fabric-${minecraftVersion}-${project.version}.jar")
 }
 
 tasks.withType<JavaCompile> {
     options.encoding = "UTF-8"
     options.release.set(21)
+}
+
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {
+    kotlinOptions {
+        jvmTarget = "21"
+    }
 }
 
 java {
